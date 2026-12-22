@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
-import { cronSecret, isDemoMode } from "@/lib/env";
+import { isDemoMode } from "@/lib/env";
+import { cronSecret } from "@/lib/env.server";
 import { localRepo } from "@/lib/data/local";
 import { supabaseRepo } from "@/lib/data/supabase";
 import { createServiceClient } from "@/lib/supabase/server";
@@ -31,7 +32,7 @@ export async function GET(req: Request) {
     results.push(await runForUser(localRepo(), now, windowMinutes));
   } else {
     const service = createServiceClient();
-    if (!service) return Response.json({ ok: false, reason: "SUPABASE_SERVICE_ROLE_KEY is not set" }, { status: 503 });
+    if (!service) return Response.json({ ok: false, reason: "SUPABASE_SECRET_KEY is not set" }, { status: 503 });
     const { data, error } = await service.from("push_subscriptions").select("user_id");
     if (error) return Response.json({ ok: false, reason: error.message }, { status: 500 });
     for (const userId of new Set((data ?? []).map((r) => r.user_id as string))) {

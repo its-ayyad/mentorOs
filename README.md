@@ -67,7 +67,7 @@ The app contains **no sample data**. Everything you see comes from what you ente
 
 ## What has been tested (and what has not)
 
-**Automated (`npm test`, 62 tests, all passing):**
+**Automated (`npm test`, 71 tests, all passing):**
 
 - The real SQL migrations run on Postgres (PGlite) with a Supabase-auth stub:
   RLS is enabled on every table; user A cannot read, update, delete or insert
@@ -146,27 +146,59 @@ Copy `.env.example` to `.env.local` and fill in what you need.
 
 ---
 
+## Environment variables
+
+| Variable | Needed for | Visible to browser |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | **required** | yes |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | **required** (`sb_publishable_…`) | yes, safe: RLS protects data |
+| `SUPABASE_SECRET_KEY` | **required** for the Claude connector, scheduled reminders and account deletion (`sb_secret_…`) | **never** |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | notifications | yes |
+| `VAPID_PRIVATE_KEY` | notifications | **never** |
+| `VAPID_SUBJECT` | notifications (`mailto:` address or `https:` URL) | no |
+| `CRON_SECRET` | scheduled reminders | **never** |
+| `NOTIFICATION_WINDOW_MINUTES` | optional, default 60 | no |
+| `NEXT_PUBLIC_APP_URL` | optional: address for confirmation links if the browser sends no Origin | yes |
+| `MENTOROS_ALLOW_DEMO` | optional, local only: demo mode under `next start` | no |
+
+**Legacy keys** still work: `NEXT_PUBLIC_SUPABASE_ANON_KEY` and
+`SUPABASE_SERVICE_ROLE_KEY` are used only when the new variable is empty. Supabase
+plans to retire those keys in early 2027, so use the new ones.
+
+**Safeguards:** secrets are read in one `server-only` file (`src/lib/env.server.ts`).
+The app refuses to start or build if a `NEXT_PUBLIC_*` variable holds a secret or
+`service_role` key. Vercel sets `VERCEL` and `VERCEL_PROJECT_PRODUCTION_URL` itself.
+
+**Redirect URLs** (Supabase → *Authentication → URL Configuration*). MentorOS uses one
+path, `/auth/callback`, for the email confirmation link:
+
+| Setting | Value |
+|---|---|
+| Site URL | `https://<your-app>.vercel.app` |
+| Redirect URLs | `https://<your-app>.vercel.app/auth/callback` |
+| | `http://localhost:3000/auth/callback` (local development) |
+
+---
+
 ## Set up Supabase
 
 1. Create a free project at https://supabase.com (pick a region near you, e.g. Frankfurt).
 2. **Run the migrations, in order.** Open *SQL Editor*, paste and run
-   `supabase/migrations/20261221000000_init.sql`, then
-   `supabase/migrations/20261222000000_profile_facts.sql`. (Or with the Supabase
-   CLI: `supabase link` then `supabase db push`.) If you already ran the first one,
-   run only the second.
-3. **Auth settings** (*Authentication → URL Configuration*):
-   - *Site URL*: your Vercel URL, e.g. `https://mentoros-yourname.vercel.app`
-   - *Redirect URLs*: add `https://<your-app>/auth/callback` and
-     `http://localhost:3000/auth/callback`
-4. **Keys** (*Project Settings → API Keys*): copy the project URL, the
-   publishable (or anon) key and the secret / service-role key.
-5. Put them in `.env.local` (local) and in Vercel (production):
+   each file in `supabase/migrations/`:
+   1. `20261221000000_init.sql`: tables, RLS, policies
+   2. `20261222000000_profile_facts.sql`: what your mentor knows about you
+   3. `20261223000000_explicit_grants.sql`: exact table permissions
 
-   | Variable | Where it is used |
-   |---|---|
-   | `NEXT_PUBLIC_SUPABASE_URL` | browser + server |
-   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser + server (safe; RLS protects data) |
-   | `SUPABASE_SERVICE_ROLE_KEY` | **server only**: MCP token lookup, scheduled notifications, account deletion. Never prefix it with `NEXT_PUBLIC_`. |
+   Skip any you have already run: the first two are not repeatable. (Or with the
+   Supabase CLI: `supabase link` then `supabase db push`. Don't mix the two ways;
+   the CLI doesn't know about files you ran by hand.) Then
+   [verify the result](#verify-security-on-your-real-project).
+3. **Auth settings** (*Authentication → URL Configuration*): set the Site URL and
+   Redirect URLs from the table [above](#environment-variables).
+4. **Keys** (*Settings → API Keys*): copy the project URL, the **publishable** key
+   (`sb_publishable_…`) and a **secret** key (`sb_secret_…`).
+5. Put them in `.env.local` (local) and in Vercel (production). See
+   [Environment variables](#environment-variables).
 
 6. Start the app, open `/login` and **sign up** with your email and a password.
    Confirm the email (Supabase's built-in mailer is rate-limited on the free
@@ -174,6 +206,20 @@ Copy `.env.example` to `.env.local` and fill in what you need.
 7. **Close sign-ups** once your account exists: *Authentication → Sign In / Providers →
    disable "Allow new users to sign up"*. MentorOS is single-user by design; RLS
    would still isolate other users, but there is no reason to allow them.
+
+### Verify security on your real project
+
+The automated tests use a local Postgres, so they can't tell you how *your* Supabase
+project is configured. Run these in its SQL Editor. All three only check, and every
+row should say `PASS`:
+
+| File | Checks |
+|---|---|
+| `supabase/verify/1_tables.sql` | Every table: RLS on, exactly four owner-only policies, no access for `anon`, exact permissions for the app and server |
+| `supabase/verify/2_other_objects.sql` | Views, elevated functions, roles, `user_id` columns, the new-account trigger |
+| `supabase/verify/3_behaviour.sql` | Tries to read, change, delete and insert as a visitor and as a stranger. Every attempt is undone |
+
+*Advisors → Security Advisor* in the Supabase dashboard is a good second opinion.
 
 Supabase Free pauses projects after a week of inactivity; using the app (or the
 scheduler below) keeps it active.
@@ -185,13 +231,10 @@ scheduler below) keeps it active.
 1. Push this repository to a **private** GitHub repo.
 2. Import it at https://vercel.com/new (Hobby plan). Framework: Next.js; no build
    settings need changing.
-3. Add environment variables (*Settings → Environment Variables*):
-   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
-   `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`,
-   `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`mailto:` + your email), `CRON_SECRET`
-   (a long random string), optionally `NOTIFICATION_WINDOW_MINUTES` and
-   `NEXT_PUBLIC_APP_URL`.
-   Generate fresh VAPID keys and a secret for production with `npm run vapid:generate`.
+3. Add the variables from [Environment variables](#environment-variables) under
+   *Settings → Environment Variables*. Mark the secret ones as *Sensitive*. Generate
+   fresh VAPID keys and a cron secret for production with `npm run vapid:generate`.
+   `NEXT_PUBLIC_*` values are fixed at build time: redeploy after changing one.
 4. Deploy, then update the Supabase Site URL / redirect URL to the final domain.
 
 Without Supabase variables the deployed app shows a setup page instead of
@@ -322,7 +365,7 @@ for your schedule arrive as proposals that you approve.
 - **Row-level security** on every table: owner-only `select/insert/update/delete`
   using `auth.uid()`. Composite foreign keys `(id, user_id)` make it impossible
   to link to another user's rows. The `anon` role has no table privileges.
-- **Service-role key** is only read on the server (`server-only` modules) for
+- **Supabase secret key** is only read on the server (`server-only` modules) for
   token lookup, scheduled jobs and account deletion; queries made with it always
   filter by the token's user.
 - **MCP tokens:** random 256-bit, hashed (SHA-256), scoped, expiring, revocable,
@@ -399,7 +442,7 @@ See `AGENTS.md`.
 
 Suggested next steps for you:
 
-1. Create the Supabase project, run both migrations, sign up, and disable sign-ups.
+1. Create the Supabase project, run the migrations and the verification SQL, sign up, and disable sign-ups.
 2. Deploy to Vercel with fresh VAPID keys and a `CRON_SECRET`.
 3. Install on your iPhone, enable notifications, and send a test notification.
 4. Set up pg_cron (or the GitHub Action) and confirm a scheduled reminder arrives.

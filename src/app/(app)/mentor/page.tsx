@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireContext } from "@/lib/auth";
 import { buildAssistantContext, contextToMarkdown } from "@/lib/context";
-import { serviceRoleKey } from "@/lib/env";
+import { supabaseSecretKey } from "@/lib/env.server";
 import { MENTOR_PROMPTS } from "@/lib/mentor";
 import { mcpEndpoint } from "@/lib/origin";
 import { formatDateTime } from "@/lib/time";
@@ -24,7 +24,7 @@ export default async function MentorPage() {
   const lastUsed = active.map((t) => t.last_used_at).filter((x): x is string => !!x).sort().at(-1);
   const best = active.reduce<string[]>((a, t) => (t.scopes.length > a.length ? t.scopes : a), []);
   const missing = SCOPE_KEYS.filter((s) => !best.includes(s));
-  const endpointReady = ctx.mode === "demo" || !!serviceRoleKey();
+  const endpointReady = ctx.mode === "demo" || !!supabaseSecretKey();
 
   return (
     <>
@@ -68,7 +68,7 @@ export default async function MentorPage() {
             {!endpoint.reachable && (
               <p className="rounded-lg bg-warn/10 p-3 text-warn">Claude can&apos;t reach this address. Deploy MentorOS to an HTTPS URL first (README, Vercel), then connect from there.</p>
             )}
-            {!endpointReady && <p className="rounded-lg bg-warn/10 p-3 text-warn">Set SUPABASE_SERVICE_ROLE_KEY on the server to turn the connector on.</p>}
+            {!endpointReady && <p className="rounded-lg bg-warn/10 p-3 text-warn">Set SUPABASE_SECRET_KEY on the server to turn the connector on.</p>}
             {active.length > 0 && missing.length > 0 && (
               <p className="rounded-lg bg-soft p-3">Your token doesn&apos;t allow: {missing.join(", ")}. Create a new one if Claude should do these too, then revoke the old one in <Link href="/settings" className="text-accent hover:underline">Settings</Link>.</p>
             )}

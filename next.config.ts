@@ -1,4 +1,15 @@
 import type { NextConfig } from "next";
+import { leakedKeyVariables } from "./src/lib/supabase/keys";
+
+// NEXT_PUBLIC_* values are compiled into browser code, so refuse to start or
+// build when one of them holds a key that bypasses Row Level Security.
+const leaked = leakedKeyVariables(process.env);
+if (leaked.length > 0) {
+  throw new Error(
+    `${leaked.join(", ")} contains a Supabase secret/service_role key and would expose it to the browser. ` +
+      "Move it to SUPABASE_SECRET_KEY, and rotate the key if this was ever deployed.",
+  );
+}
 
 // MentorOS is a fully personal, authenticated app: every page depends on the
 // signed-in user, so we keep the classic dynamic rendering model instead of

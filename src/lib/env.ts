@@ -1,12 +1,12 @@
-// Central place to read configuration. Server-only values are never exposed
-// through NEXT_PUBLIC_* names, so they cannot reach the browser bundle.
+// Public configuration only: nothing here is secret. Secrets (Supabase secret
+// key, VAPID private key, cron secret) are read in env.server.ts.
 
 export const DEFAULT_TIMEZONE = "Asia/Amman";
 
 export function supabasePublicConfig(): { url: string; key: string } | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  // `||`, not `??`: a variable left empty must fall through to the legacy name.
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return null;
   return { url, key };
 }
@@ -26,22 +26,6 @@ export function isDemoMode(): boolean {
   if (process.env.VERCEL) return false;
   if (process.env.NODE_ENV === "production" && process.env.MENTOROS_ALLOW_DEMO !== "true") return false;
   return true;
-}
-
-export function serviceRoleKey(): string | null {
-  return process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SECRET_KEY ?? null;
-}
-
-export function vapidConfig(): { publicKey: string; privateKey: string; subject: string } | null {
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const privateKey = process.env.VAPID_PRIVATE_KEY;
-  const subject = process.env.VAPID_SUBJECT;
-  if (!publicKey || !privateKey || !subject) return null;
-  return { publicKey, privateKey, subject };
-}
-
-export function cronSecret(): string | null {
-  return process.env.CRON_SECRET ?? null;
 }
 
 export function appUrl(): string {

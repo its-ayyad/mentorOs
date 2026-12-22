@@ -1,6 +1,6 @@
 import "server-only";
 import * as webpush from "web-push";
-import { vapidConfig } from "../env";
+import { vapidConfig } from "../env.server";
 import type { Repo } from "../data/repo";
 
 export interface PushPayload {

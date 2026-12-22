@@ -2,7 +2,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { getProfile, requireContext } from "@/lib/auth";
 import { buildAssistantContext, contextToMarkdown } from "@/lib/context";
-import { cronSecret, serviceRoleKey, vapidConfig } from "@/lib/env";
+import { cronSecret, supabaseSecretKey, vapidConfig } from "@/lib/env.server";
 import { resolvePrefs } from "@/lib/notifications/schedule";
 import { TOKEN_SCOPES } from "@/lib/tokens";
 import { formatDateTime } from "@/lib/time";
@@ -35,7 +35,7 @@ export default async function SettingsPage() {
   const vapid = vapidConfig();
   const md = contextToMarkdown(context);
   const mcpUrl = `${origin}/api/mcp`;
-  const mcpReady = ctx.mode === "demo" || !!serviceRoleKey();
+  const mcpReady = ctx.mode === "demo" || !!supabaseSecretKey();
 
   return (
     <>
@@ -46,7 +46,7 @@ export default async function SettingsPage() {
             <Status ok={ctx.mode === "supabase"}>{ctx.mode === "supabase" ? "Supabase database & authentication" : "Running in local demo mode (no Supabase)"}</Status>
             <Status ok={!!vapid}>Web Push (VAPID keys)</Status>
             <Status ok={!!cronSecret()}>Scheduled notifications endpoint (CRON_SECRET)</Status>
-            <Status ok={mcpReady}>MCP connector endpoint{ctx.mode === "supabase" && !serviceRoleKey() ? " — needs SUPABASE_SERVICE_ROLE_KEY" : ""}</Status>
+            <Status ok={mcpReady}>MCP connector endpoint{ctx.mode === "supabase" && !supabaseSecretKey() ? " — needs SUPABASE_SECRET_KEY" : ""}</Status>
           </ul>
         </Card>
 

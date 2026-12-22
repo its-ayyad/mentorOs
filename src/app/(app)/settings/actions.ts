@@ -146,7 +146,7 @@ export async function deleteAccount(_: ActionResult, fd: FormData): Promise<Acti
     const ctx = await requireContext();
     if (ctx.mode === "demo") throw new Error("Demo mode has no account; use 'Delete all data' instead");
     const service = createServiceClient();
-    if (!service) throw new Error("Account deletion needs SUPABASE_SERVICE_ROLE_KEY on the server");
+    if (!service) throw new Error("Account deletion needs SUPABASE_SECRET_KEY on the server");
     // Cascading foreign keys remove every row owned by the user.
     const { error } = await service.auth.admin.deleteUser(ctx.userId);
     if (error) throw new Error(error.message);

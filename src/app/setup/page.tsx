@@ -17,7 +17,7 @@ export default async function SetupPage() {
       </p>
       <pre className="mt-4 overflow-x-auto rounded-lg bg-soft p-4 text-xs">{`NEXT_PUBLIC_SUPABASE_URL
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-SUPABASE_SERVICE_ROLE_KEY   (server only)`}</pre>
+SUPABASE_SECRET_KEY   (server only)`}</pre>
       <p className="mt-3 text-sm text-muted">See the README section “Deploying to Vercel” for every step.</p>
     </main>
   );

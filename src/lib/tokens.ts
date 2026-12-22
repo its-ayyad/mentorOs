@@ -53,7 +53,7 @@ export async function resolveToken(token: string | null): Promise<TokenIdentity 
   }
 
   const service = createServiceClient();
-  if (!service) return null; // MCP needs SUPABASE_SERVICE_ROLE_KEY on the server
+  if (!service) return null; // MCP needs SUPABASE_SECRET_KEY on the server
   const { data: row } = await service.from("api_tokens").select("*").eq("token_hash", hash).maybeSingle();
   if (!row || !safeEqual(row.token_hash, hash) || row.revoked_at || (row.expires_at && row.expires_at < now)) return null;
   await service.from("api_tokens").update({ last_used_at: now }).eq("id", row.id);
