@@ -1,0 +1,27 @@
+# Optional free scheduler for MentorOS notifications (alternative to Supabase pg_cron).
+# Disabled until you add two repository secrets:
+#   MENTOROS_URL  – e.g. https://your-app.vercel.app
+#   CRON_SECRET   – same value as the Vercel env var
+# GitHub may delay scheduled runs by several minutes, and private repos get
+# 2,000 free Actions minutes/month: every 30 minutes uses about 1,440.
+name: MentorOS notifications
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Call notification endpoint
+        env:
+          MENTOROS_URL: ${{ secrets.MENTOROS_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$MENTOROS_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "MENTOROS_URL / CRON_SECRET secrets not set; skipping."; exit 0
+          fi
+          curl --fail-with-body -sS -H "Authorization: Bearer $CRON_SECRET" "$MENTOROS_URL/api/cron/notifications"
