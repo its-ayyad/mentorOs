@@ -1,5 +1,6 @@
-// The onboarding interview. The same definition drives the wizard, the
-// editable profile page and the assistant context export.
+// Profile fields. Onboarding only asks ESSENTIAL_FIELDS; everything else is
+// optional, normally filled in by Claude from conversation, and editable by hand
+// on the profile page.
 
 export type FieldType = "text" | "textarea" | "select" | "multiselect" | "number" | "time";
 
@@ -12,6 +13,8 @@ export interface FieldDef {
   options?: string[];
   min?: number;
   max?: number;
+  /** No longer asked. Shown and exported only where an old answer exists. */
+  legacy?: boolean;
 }
 
 export interface SectionDef {
@@ -46,8 +49,9 @@ export const ONBOARDING_SECTIONS: SectionDef[] = [
   {
     key: "goals",
     title: "Goals",
-    intro: "Rough answers are fine. You'll turn these into measurable goals on the Goals page.",
+    intro: "Rough answers are fine. Your mentor turns them into measurable goals.",
     fields: [
+      { key: "main_goal", label: "What are you working towards right now?", type: "textarea", placeholder: "In your own words. One sentence is enough." },
       { key: "short_term_goals", label: "Short-term goals (next 3 months)", type: "textarea" },
       { key: "long_term_goals", label: "Long-term goals (1–5 years)", type: "textarea" },
     ],
@@ -75,11 +79,11 @@ export const ONBOARDING_SECTIONS: SectionDef[] = [
   },
   {
     key: "self",
-    title: "Strengths & interests",
-    intro: "Self-assessment. MentorOS keeps this separate from assessed results.",
+    title: "Interests",
+    intro: "Topics you enjoy.",
     fields: [
-      { key: "strengths", label: "Strengths", type: "textarea" },
-      { key: "weaknesses", label: "Weaknesses", type: "textarea" },
+      { key: "strengths", label: "Strengths (self-reported)", type: "textarea", legacy: true },
+      { key: "weaknesses", label: "Weaknesses (self-reported)", type: "textarea", legacy: true },
       { key: "interests", label: "Technical interests", type: "textarea", placeholder: "Distributed systems, compilers, game dev…" },
     ],
   },
@@ -105,6 +109,18 @@ export const ONBOARDING_SECTIONS: SectionDef[] = [
 ];
 
 export const ALL_FIELDS = ONBOARDING_SECTIONS.flatMap((s) => s.fields);
+
+const field = (key: string) => ALL_FIELDS.find((f) => f.key === key)!;
+
+/** The only questions onboarding asks, all optional. */
+export const ESSENTIAL_FIELDS: FieldDef[] = ["display_name", "main_goal", "weekday_hours", "day_start", "day_end"].map(field);
+
+const hasAnswer = (v: unknown) => v != null && String(v).trim() !== "";
+
+/** Fields to show for a section: legacy ones only if they already hold an answer. */
+export function visibleFields(section: SectionDef, answers: Record<string, unknown>): FieldDef[] {
+  return section.fields.filter((f) => !f.legacy || hasAnswer(answers[f.key]));
+}
 
 /** Validates and normalises submitted answers for the given fields. */
 export function sanitizeAnswers(fields: FieldDef[], input: Record<string, unknown>): Record<string, unknown> {

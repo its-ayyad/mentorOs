@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireContext } from "@/lib/auth";
 import { parseForm, run, type ActionResult } from "@/lib/actions";
 import { reviewSchema } from "@/lib/validation";
-import { periodStats } from "./stats";
+import { periodStats } from "@/lib/reviews";
 
 export async function saveReview(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {

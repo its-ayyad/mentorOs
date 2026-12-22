@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
     },
   },
   serverExternalPackages: ["web-push", "@electric-sql/pglite"],
-  // CSV imports are read inside a Server Action; allow files up to ~2 MB.
+  // Calendar files and large resource imports go through Server Actions.
   experimental: { serverActions: { bodySizeLimit: "3mb" } },
   async headers() {
     const security = [

@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireContext } from "@/lib/auth";
-import { parseForm, run, type ActionResult } from "@/lib/actions";
+import { errorMessage, parseForm, run, type ActionResult } from "@/lib/actions";
 import { resourceSchema } from "@/lib/validation";
-import { parseResourcesCsv } from "@/lib/resources/csv";
+import { findDuplicate } from "@/lib/resources/dedupe";
+import { parseResourceList } from "@/lib/resources/parse-text";
 
 export async function saveResource(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
@@ -32,21 +33,42 @@ export async function deleteResource(_: ActionResult, fd: FormData): Promise<Act
   });
 }
 
-export async function importCsv(_: ActionResult, fd: FormData): Promise<ActionResult> {
+/** Quick add: a name, a link, or both. Details can follow later. */
+export async function quickAdd(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
     const { repo } = await requireContext();
-    const file = fd.get("file");
-    let text = String(fd.get("csv") ?? "");
-    if (file instanceof File && file.size > 0) {
-      if (file.size > 2_000_000) throw new Error("CSV file is larger than 2 MB");
-      text = await file.text();
-    }
-    if (!text.trim()) throw new Error("Choose a CSV file or paste CSV text");
-    const { valid, errors } = parseResourcesCsv(text);
-    if (!valid.length) throw new Error(`No valid rows. ${errors.slice(0, 5).map((e) => `Row ${e.row}: ${e.message}`).join(" | ")}`);
-    if (valid.length > 1000) throw new Error("At most 1000 rows per import");
-    await repo.insertMany("resources", valid);
-    revalidatePath("/resources");
-    return `Imported ${valid.length} resource(s)${errors.length ? `; skipped ${errors.length} invalid row(s): ${errors.slice(0, 3).map((e) => `row ${e.row} (${e.message})`).join(", ")}` : ""}`;
+    const line = z.string().trim().min(1, "Enter a name or a link").max(2000).parse(fd.get("line"));
+    const draft = parseResourceList(line.replace(/\s*\n\s*/g, " "))[0]?.resource;
+    if (!draft) throw new Error("Enter a name or a link");
+    const dup = findDuplicate(await repo.list("resources"), draft);
+    if (dup) throw new Error(`Already in your library: ${dup.name}`);
+    await repo.insert("resources", draft);
+    revalidatePath("/", "layout");
+    return `Added ${draft.name}`;
   });
+}
+
+export type ImportResult = { ok: true; added: number; skipped: string[] } | { ok: false; error: string };
+
+/** Saves rows the user picked in the import preview. Duplicates are skipped. */
+export async function importResources(rows: unknown): Promise<ImportResult> {
+  try {
+    const { repo } = await requireContext();
+    const parsed = z.array(resourceSchema).min(1, "Select at least one resource").max(1000, "At most 1000 resources at a time").parse(rows);
+    const known: { name: string; url: string | null }[] = await repo.list("resources");
+    const fresh: typeof parsed = [];
+    const skipped: string[] = [];
+    for (const r of parsed) {
+      if (findDuplicate(known, r)) skipped.push(r.name);
+      else {
+        fresh.push(r.status === "completed" ? { ...r, progress: 100 } : r);
+        known.push(r);
+      }
+    }
+    if (fresh.length) await repo.insertMany("resources", fresh);
+    revalidatePath("/", "layout");
+    return { ok: true, added: fresh.length, skipped };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
 }

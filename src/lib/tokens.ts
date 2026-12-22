@@ -13,6 +13,11 @@ export const TOKEN_SCOPES = {
   "proposals:write": "Propose schedule changes (you approve them in MentorOS)",
   "calendar:write": "Mirror calendar events into MentorOS (never writes to Google)",
   "assessments:write": "Record mentor assessments (stored as source = claude_mentor)",
+  "profile:write": "Remember what you tell your mentor and update your profile",
+  "goals:write": "Add goals and record progress on them",
+  "resources:write": "Add resources to your library and update their progress",
+  "practice:write": "Log coding problems you worked on",
+  "checkins:write": "Save your daily check-in and reviews",
 } as const;
 export type Scope = keyof typeof TOKEN_SCOPES;
 export const SCOPE_KEYS = Object.keys(TOKEN_SCOPES) as Scope[];

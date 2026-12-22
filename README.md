@@ -1,10 +1,14 @@
 # MentorOS
 
-A personal operating system for an aspiring software engineer: profile and
-goals, a library of the resources you already own, skill assessment that keeps
-self-reported and demonstrated levels apart, a coding-practice journal, a daily
-planner, reviews, analytics, push reminders, and a narrowly scoped MCP connector
-so Claude can act as your mentor using your real data.
+A personal operating system for an aspiring software engineer. You talk to your
+mentor in **Claude Duet**; Claude keeps MentorOS up to date through a scoped MCP
+connector. The app shows the result: priorities, today's plan, progress, your
+roadmap and what needs work, with goals, resources, test results, practice,
+reviews and analytics behind it.
+
+You never have to rate yourself or fill in a long questionnaire. What you say is
+stored as *stated*, what you demonstrate as *observed* with its evidence, and a
+skill without a test result is **Not assessed**.
 
 - **Stack:** Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS v4,
   Supabase (Postgres + Auth + RLS), Web Push, installable PWA. Times are in
@@ -36,20 +40,21 @@ so Claude can act as your mentor using your real data.
 
 | Area | Page | What it does |
 |---|---|---|
-| Dashboard | `/` | Today's priorities, current and next block, streak, outstanding and overdue tasks, re-solves due, goal progress, priority alignment, recent assessments. |
-| Onboarding & profile | `/onboarding`, `/profile` | 8-section questionnaire (background, ambitions, goals, priorities and commitments, available time, strengths/weaknesses/interests, learning methods, constraints and life vision). Every answer is editable. Timezone is validated against IANA names. |
+| Dashboard | `/` | Next task, current priorities, today's plan, the top of your roadmap, areas that need improvement (with their evidence) and the last 7 days. Pending schedule proposals appear on top. |
+| Talk to your mentor | `/mentor` | Ready-made messages to paste into Claude Duet, connection status and setup, and a context export for when Claude isn't connected. There is **no chat in MentorOS**: it has no AI model and doesn't pretend to. |
+| Onboarding & profile | `/onboarding`, `/profile` | Onboarding is one short, optional form: name, what you're working towards, hours, day start and end, timezone. The profile then builds up from conversations, tests and projects. Each entry shows whether you said it or it was observed, where it came from and its evidence. You can correct or remove anything. The older detailed fields remain as optional sections, and earlier answers are kept. |
 | Goals | `/goals`, `/goals/[id]` | Long-term → annual → quarterly → monthly → weekly goals with parent links, priority, deadline, measurable success criteria and metric, status, progress history, related skills and projects. Linked daily tasks. An alignment card shows how much logged time went to your P1–P2 goals and which top goals are being neglected. |
-| Resource library | `/resources` | Udemy, books, YouTube, docs, PDFs, GitHub, projects, online. Progress %, remaining hours, status, skills, notes. **CSV import/export.** Owned resources are recommended first everywhere (planner, roadmap, Claude context). |
-| Skill assessment | `/skills`, `/skills/[key]` | 14 categories (fundamentals, C++, Java/OOP, DSA, CP, OS, networks, DB/SQL, backend, APIs, architecture, testing, Git/DevOps, system design). Each has a history with **source**: `self_report`, `quiz`, `practical` evidence, or `claude_mentor`. Self-reported and demonstrated levels are shown side by side with the gap. A 5-question quiz per skill is graded on the server and can demonstrate at most level 3; levels 4–5 need practical evidence. |
-| Engineering roadmap | `/roadmap` | Skills in prerequisite order with level, next topics, owned resources and project ideas; "focus next" picks the weakest unblocked skill. |
+| Resource library | `/resources` | Udemy, books, YouTube, docs, PDFs, GitHub, projects, online. Add by name or link, by telling Claude, or by importing **CSV, PDF, Word, Markdown or text files** or a pasted list. Common CSV headers (Title, Author, Link…) are understood. Files are read in your browser and never uploaded; you review every row before it is saved, and duplicates are skipped. CSV export. Owned resources are recommended first everywhere. |
+| Skill assessments | `/skills`, `/skills/[key]` | A record of real results for 14 skills: quizzes graded on the server (level 3 at most), mentor assessments with what was tested, and earlier practical evidence. No self-rating. You can submit work (a repository, pull request or contest result) without a level; your mentor reviews it and records the result. Things you've said about a skill are shown separately and never counted. |
+| Engineering roadmap | `/roadmap` | Skills in prerequisite order with level or "Not assessed", next topics, owned resources and project ideas. "Focus next" follows your goals and results; an unassessed skill is treated as unknown, not as zero. |
 | Coding trainer | `/trainer` | Log attempts from Codeforces, LeetCode, AtCoder, CSES, HackerRank, Kattis, SPOJ or custom: time, difficulty, topics, independent or not, hints, solution, complexity, mistakes (categorised), lessons. **Codeforces problems can be verified via the official API** (title, rating, tags). Mistake journal, recurring-weakness detection, a re-solve queue (3 days later unless solved alone without hints). Titles are never guessed and code is never executed. |
 | Daily planner | `/planner` | Morning check-in (energy, available hours, priorities, new commitments), classes/appointments (manual or `.ics` import with weekly/daily recurrence), deterministic schedule generator (fixed commitments first, then tasks, re-solves and owned resources by priority and energy, with breaks), **drag-and-drop reordering** (mouse, touch and keyboard; times reflow around fixed blocks), done/skip/undo, Claude proposals that only apply after you approve. |
 | Activity log | `/log` | Voluntary study/practice/focus/break sessions, notes, wins, distractions and missed commitments. Completing a planned block logs a session automatically; undoing it removes that session. |
 | Reviews | `/reviews` | Daily, weekly and monthly reviews: facts computed from your logs plus your own reflections. |
-| Analytics | `/analytics` | Study minutes per day, coding problems per week (alone vs. with help), self-reported vs. demonstrated skills, plan completion, streak, alignment. Every chart has a data-table view. |
+| Analytics | `/analytics` | Study minutes per day, coding problems per week (alone vs. with help), demonstrated skill levels, plan completion, streak, alignment. Every chart has a data-table view. |
 | Settings & integrations | `/settings` | System status, push subscription per device, notification schedule, planner defaults, Claude connector tokens, Google Workspace status, export, delete all data, delete account. |
 | PWA | — | Web app manifest, icons (incl. maskable and Apple touch icon), service worker for push and an offline page. Personal data is never cached by the service worker. |
-| MCP connector | `/api/mcp` | 13 narrowly scoped tools behind personal access tokens (see [Connect Claude](#connect-claude-mcp)). |
+| MCP connector | `/api/mcp` | 25 narrowly scoped tools behind personal access tokens (see [Connect Claude](#connect-claude-mcp)). |
 
 **Demo mode.** With no Supabase variables, `npm run dev` stores data in
 `.data/mentoros-demo.json` (git-ignored), without login, so you can try
@@ -62,9 +67,9 @@ The app contains **no sample data**. Everything you see comes from what you ente
 
 ## What has been tested (and what has not)
 
-**Automated (`npm test`, 45 tests, all passing):**
+**Automated (`npm test`, 62 tests, all passing):**
 
-- The real SQL migration runs on Postgres (PGlite) with a Supabase-auth stub:
+- The real SQL migrations run on Postgres (PGlite) with a Supabase-auth stub:
   RLS is enabled on every table; user A cannot read, update, delete or insert
   user B's rows; cross-user foreign keys are rejected; the `anon` role has no
   access; signup creates a profile; deleting a user cascades.
@@ -72,15 +77,25 @@ The app contains **no sample data**. Everything you see comes from what you ente
   recurrence, CSV round-trip, problem-URL parsing, Codeforces API parsing and
   caching, re-solve rules, weakness detection, quiz grading (including that
   answers cannot be guessed from their position), self vs. demonstrated levels,
-  roadmap ordering, notification due-times, streaks, alignment (no double
+  roadmap ordering, unassessed skills never getting a level, improvement areas,
+  resource list and CSV parsing, duplicate detection, notification due-times, streaks, alignment (no double
   counting), onboarding validation.
 - The MCP server via the official MCP client: tool list (no delete/email/send
   tools), owner-only data, scope refusal, input validation, proposals are not
-  applied, calendar upsert.
+  applied, calendar upsert, a separate scope for each kind of write, observed
+  facts and assessments refused without a basis, no duplicates, and reviews not
+  overwriting what you wrote.
 
-**Manually, in a browser, in demo mode (clearly-labelled TEST data, deleted afterwards):**
-onboarding; goals with progress history and linked tasks; resources incl. CSV
-import and export; skill quiz and self-report; coding trainer with **live
+**Conversation-first flow, in a browser on a production build with a separate TEST
+data file:** the short onboarding; creating a token on `/mentor`; nine tool calls
+over HTTP (facts, goal, resource, assessment, coding attempt, check-in, task,
+schedule proposal, roadmap) and their results on the dashboard, profile and skill
+pages; importing a Word, a PDF and a CSV file together, with duplicates skipped;
+submitting work for review; a quiz; every page loading; mobile width on the main pages.
+
+**Earlier, in a browser, in demo mode (clearly-labelled TEST data, deleted afterwards):**
+the original onboarding; goals with progress history and linked tasks; resources incl. CSV
+import and export; skill quiz; coding trainer with **live
 Codeforces API verification** (problem 4A returned "Watermelon", rating 800);
 planner check-in → generate → keyboard drag-and-drop reorder (persisted and
 re-timed) → done/undo; Claude proposal created over MCP and approved in the UI;
@@ -134,9 +149,11 @@ Copy `.env.example` to `.env.local` and fill in what you need.
 ## Set up Supabase
 
 1. Create a free project at https://supabase.com (pick a region near you, e.g. Frankfurt).
-2. **Run the migration.** Open *SQL Editor*, paste the contents of
-   `supabase/migrations/20261221000000_init.sql` and run it. (Or with the Supabase
-   CLI: `supabase link` then `supabase db push`.)
+2. **Run the migrations, in order.** Open *SQL Editor*, paste and run
+   `supabase/migrations/20261221000000_init.sql`, then
+   `supabase/migrations/20261222000000_profile_facts.sql`. (Or with the Supabase
+   CLI: `supabase link` then `supabase db push`.) If you already ran the first one,
+   run only the second.
 3. **Auth settings** (*Authentication → URL Configuration*):
    - *Site URL*: your Vercel URL, e.g. `https://mentoros-yourname.vercel.app`
    - *Redirect URLs*: add `https://<your-app>/auth/callback` and
@@ -229,8 +246,10 @@ other way around: your Claude subscription (claude.ai, the Claude apps, Claude
 Code, or Claude Duet, which uses your connectors) connects to MentorOS as a
 **custom connector** over MCP.
 
-1. In MentorOS, open *Settings → Claude connector (MCP)* and **create a token**. Pick
-   only the scopes you want and an expiry. The token (`mos_…`) is shown once;
+1. In MentorOS, open *Talk to your mentor → How to connect* and **create a token**.
+   Every scope is ticked there so Claude can keep MentorOS up to date; untick
+   what you don't want. (*Settings* has the same form with only `read` ticked.) Tokens
+   made before the conversation tools existed don't have the new scopes: create a new one. The token (`mos_…`) is shown once;
    only its SHA-256 hash is stored. You can revoke it at any time.
 2. Add the connector:
    - **Claude (web/desktop/mobile):** *Settings → Connectors → Add custom connector*,
@@ -251,20 +270,29 @@ Code, or Claude Duet, which uses your connectors) connects to MentorOS as a
    according to Anthropic's own availability and settings. MentorOS cannot invoke
    Duet itself.
 
+4. **Start talking.** Paste "Get to know me" from the *Talk to your mentor* page. The
+   connector also sends Claude instructions: interview naturally, never ask for
+   self-ratings, never guess a level, save what matters and say what was saved.
+
 **Tools** (each needs the listed scope):
 
 | Tool | Scope | Effect |
 |---|---|---|
-| `get_assistant_context`, `get_profile`, `list_goals`, `list_resources`, `get_skill_assessments`, `get_daily_plan`, `list_tasks` | `read` | Read your data. |
+| `get_assistant_context`, `get_profile`, `list_goals`, `list_resources`, `get_skill_assessments`, `get_daily_plan`, `list_tasks`, `get_roadmap`, `get_areas_to_improve` | `read` | Read your data. |
 | `add_task`, `update_task` | `tasks:write` | Create or update tasks (no delete). |
 | `record_learning_session` | `sessions:write` | Log a session (marked "via Claude"). |
 | `propose_schedule_change` | `proposals:write` | Creates a **pending proposal**. Nothing changes until you approve it in the planner. |
 | `import_calendar_events` | `calendar:write` | Mirror events Claude read from Google Calendar into MentorOS (upsert by id). Never writes to Google. |
-| `record_mentor_assessment` | `assessments:write` | Store an assessment Claude ran, labelled `claude_mentor`, separate from self-reports. |
+| `record_mentor_assessment` | `assessments:write` | Store a test Claude ran or work it reviewed, labelled `claude_mentor`. Refused without notes on what was tested. |
+| `record_profile_facts`, `update_profile_fact`, `update_profile` | `profile:write` | Remember what you say (*stated*) or showed (*observed*, needs evidence), correct or archive it, and update name, timezone and planning details. |
+| `add_goal`, `update_goal` | `goals:write` | Add goals and record progress, with history. |
+| `add_resources`, `update_resource` | `resources:write` | Fill the library and update progress. Duplicates are skipped. |
+| `log_coding_attempt` | `practice:write` | Log a problem you worked on. Codeforces links are verified through the official API. |
+| `record_checkin`, `record_review` | `checkins:write` | Save your check-in and reviews. Your own review text is not replaced without your agreement. |
 
 There are no tools that delete data, send email, or change calendars.
 
-**No connector?** *Profile → Download assistant context* (or `/api/export/context.md`)
+**No connector?** *Talk to your mentor → Copy my context* (or `/api/export/context.md`)
 gives you a Markdown summary to paste into any Claude conversation.
 
 ---
@@ -337,6 +365,9 @@ src/
   app/api/          mcp, cron/notifications, export
   lib/data/         Repo interface + Supabase and local-JSON implementations
   lib/skills/       catalog, quizzes, summaries, roadmap
+  lib/resources/    CSV, list and document import, duplicate detection
+  lib/improve.ts    areas that need improvement, from recorded results
+  lib/mentor.ts     instructions for Claude and the ready-made messages
   lib/planner/      schedule generator
   lib/trainer/      problem URLs, Codeforces API, weakness analysis
   lib/mcp/          MCP server and tools
@@ -354,8 +385,12 @@ See `AGENTS.md`.
 ## Limitations and next steps
 
 - The quiz bank is small (5 questions per skill) and only demonstrates up to
-  level 3; treat it as a check, not a certification. Claude-run assessments and
-  practical evidence carry the higher levels.
+  level 3; treat it as a check, not a certification. Higher levels come from
+  assessments Claude records after testing you or reviewing your work, so they are
+  only as good as that review.
+- Document import reads text line by line. Scanned PDFs have no text, only the first
+  40 pages of a PDF are read, and anything unusual needs a quick edit in the preview.
+- Claude can only save to MentorOS once the app is deployed to an HTTPS address.
 - The schedule generator is rule-based and deterministic; Claude can propose
   better schedules through `propose_schedule_change`.
 - No direct Google OAuth yet (see above). LeetCode/AtCoder metadata is not
@@ -364,9 +399,9 @@ See `AGENTS.md`.
 
 Suggested next steps for you:
 
-1. Create the Supabase project, run the migration, sign up, and disable sign-ups.
+1. Create the Supabase project, run both migrations, sign up, and disable sign-ups.
 2. Deploy to Vercel with fresh VAPID keys and a `CRON_SECRET`.
 3. Install on your iPhone, enable notifications, and send a test notification.
 4. Set up pg_cron (or the GitHub Action) and confirm a scheduled reminder arrives.
-5. Complete onboarding, add your goals and the resources you own, and create a
-   `read`-scoped token to connect Claude.
+5. Connect Claude from *Talk to your mentor* and start with "Get to know me". Goals,
+   resources and your profile can all come from that conversation.

@@ -4,7 +4,8 @@ import { useActionState, useState } from "react";
 import { btn, Field, inputCls } from "@/components/ui";
 import { createApiToken, type TokenResult } from "./actions";
 
-export function TokenForm({ scopes }: { scopes: Record<string, string> }) {
+/** With allScopes, every permission starts ticked; the user can still untick any before creating. */
+export function TokenForm({ scopes, allScopes = false }: { scopes: Record<string, string>; allScopes?: boolean }) {
   const [state, action, pending] = useActionState(createApiToken, { ok: true } as TokenResult);
   const [copied, setCopied] = useState(false);
   return (
@@ -23,7 +24,7 @@ export function TokenForm({ scopes }: { scopes: Record<string, string> }) {
           <div className="space-y-1">
             {Object.entries(scopes).map(([k, v]) => (
               <label key={k} className="flex items-start gap-2 text-sm">
-                <input type="checkbox" name="scopes" value={k} defaultChecked={k === "read"} disabled={k === "read"} className="mt-1" />
+                <input type="checkbox" name="scopes" value={k} defaultChecked={allScopes || k === "read"} disabled={k === "read"} className="mt-1" />
                 <span><code className="text-xs">{k}</code> — <span className="text-muted">{v}</span></span>
               </label>
             ))}

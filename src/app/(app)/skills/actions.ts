@@ -5,34 +5,25 @@ import { z } from "zod";
 import { requireContext } from "@/lib/auth";
 import { parseForm, run, type ActionResult } from "@/lib/actions";
 import { gradeQuiz, skillByKey, type QuizGrade } from "@/lib/skills/catalog";
-import { list, optText, optUrl } from "@/lib/validation";
+import { reqUrl } from "@/lib/validation";
 
 const skillKey = z.string().refine((k) => !!skillByKey(k), "Unknown skill");
 
-export async function selfReport(_: ActionResult, fd: FormData): Promise<ActionResult> {
-  return run(async () => {
-    const { repo } = await requireContext();
-    const d = parseForm(z.object({ skill_key: skillKey, level: z.coerce.number().min(0).max(5), notes: optText(2000) }), fd);
-    await repo.insert("skill_assessments", { skill_key: d.skill_key, source: "self_report", level: d.level, notes: d.notes });
-    revalidatePath("/skills", "layout");
-    return "Self-assessment saved";
-  });
-}
-
-export async function recordPractical(_: ActionResult, fd: FormData): Promise<ActionResult> {
+/**
+ * Submits real work for a skill. It carries no level: a mentor assessment
+ * decides that after reviewing it.
+ */
+export async function submitEvidence(_: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
     const { repo } = await requireContext();
     const d = parseForm(z.object({
       skill_key: skillKey,
-      level: z.coerce.number().min(0).max(5),
-      evidence_url: optUrl,
-      notes: z.string().trim().min(10, "Describe the evidence (at least 10 characters)").max(5000),
-      strengths: list,
-      weaknesses: list,
+      evidence_url: reqUrl,
+      content: z.string().trim().min(10, "Describe the work (at least 10 characters)").max(1000),
     }), fd);
-    await repo.insert("skill_assessments", { ...d, source: "practical" });
+    await repo.insert("profile_facts", { ...d, category: "project", basis: "stated", source: "app" });
     revalidatePath("/skills", "layout");
-    return "Practical evidence recorded";
+    return "Saved. Ask your mentor to review it.";
   });
 }
 

@@ -38,6 +38,9 @@ const DEFAULTS: Partial<Record<TableName, Record<string, unknown>>> = {
   skill_assessments: {
     score: null, max_score: null, strengths: [], weaknesses: [], evidence_url: null, notes: null, details: {},
   },
+  profile_facts: {
+    basis: "stated", source: "conversation", skill_key: null, evidence: null, evidence_url: null, status: "active", reviewed_at: null,
+  },
   coding_attempts: {
     problem_url: null, source: "other", problem_ref: null, verified: false, difficulty: null, rating: null,
     topics: [], time_spent_minutes: null, solved: false, solved_independently: false, hints_used: 0,

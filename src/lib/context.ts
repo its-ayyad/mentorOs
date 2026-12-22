@@ -7,6 +7,8 @@ import { activeDays, computeAlignment, formatMinutes, streak } from "./insights"
 import { addDays, formatClock, localDate, zonedToUtc } from "./time";
 import { ONBOARDING_SECTIONS } from "./onboarding";
 import { skillName } from "./skills/catalog";
+import { improvementAreas } from "./improve";
+import { awaitingReview, FACT_CATEGORIES, FACT_CATEGORY_LABEL } from "./profile";
 import { plural } from "@/lib/text";
 
 /** Everything Claude needs to act as a mentor, built only from stored data. */
@@ -15,7 +17,7 @@ export async function buildAssistantContext(repo: Repo) {
   const tz = profile.timezone;
   const today = localDate(new Date(), tz);
   const weekAgo = zonedToUtc(addDays(today, -7), "00:00", tz).toISOString();
-  const [goals, resources, assessments, attempts, tasks, blocks, sessions, events, checkins] = await Promise.all([
+  const [goals, resources, assessments, attempts, tasks, blocks, sessions, events, checkins, facts] = await Promise.all([
     repo.list("goals", { order: [{ column: "priority" }, { column: "deadline" }] }),
     repo.list("resources", { order: [{ column: "status" }, { column: "name" }] }),
     repo.list("skill_assessments", { order: [{ column: "assessed_at" }] }),
@@ -29,6 +31,7 @@ export async function buildAssistantContext(repo: Repo) {
       order: [{ column: "starts_at" }],
     }),
     repo.list("checkins", { eq: { date: today }, limit: 1 }),
+    repo.list("profile_facts", { eq: { status: "active" }, order: [{ column: "created_at" }] }),
   ]);
   const skills = summarizeSkills(assessments);
   const trainer = analyzeAttempts(attempts);
@@ -45,7 +48,14 @@ export async function buildAssistantContext(repo: Repo) {
       display_name: profile.display_name,
       onboarding_completed: profile.onboarding_completed,
       answers: profile.answers,
+      facts: facts.map((f) => ({
+        id: f.id, category: f.category, content: f.content, basis: f.basis, source: f.source, skill_key: f.skill_key,
+        evidence: f.evidence, evidence_url: f.evidence_url, recorded_at: f.created_at,
+      })),
+      evidence_awaiting_review: awaitingReview(facts).map((f) => ({ id: f.id, skill_key: f.skill_key, content: f.content, evidence_url: f.evidence_url })),
     },
+    areas_to_improve: improvementAreas(skills, attempts, facts)
+      .map((a) => ({ title: a.title, basis: a.basis, evidence: a.evidence, skill_key: a.skillKey })),
     goals: goals.map((g) => ({
       id: g.id, title: g.title, level: g.level, priority: g.priority, status: g.status, progress: g.progress,
       deadline: g.deadline, success_criteria: g.success_criteria, related_skills: g.related_skills,
@@ -56,7 +66,8 @@ export async function buildAssistantContext(repo: Repo) {
       remaining_hours: r.estimated_remaining_hours, related_skills: r.related_skills, owned: r.owned, url: r.url,
     })),
     skills: skills.map((s) => ({
-      key: s.skill.key, name: s.skill.name, self_reported: s.selfReported, demonstrated: s.demonstrated,
+      key: s.skill.key, name: s.skill.name, status: s.demonstrated == null ? "Not assessed" : "Assessed",
+      self_reported: s.selfReported, demonstrated: s.demonstrated,
       demonstrated_source: s.demonstratedSource, strengths: s.strengths, weaknesses: s.weaknesses, next_topics: s.nextTopics,
     })),
     coding: {
@@ -95,13 +106,28 @@ export function contextToMarkdown(c: AssistantContext): string {
       .filter((f) => answers[f.key] != null && String(answers[f.key]).trim() !== "" && !(Array.isArray(answers[f.key]) && !(answers[f.key] as unknown[]).length))
       .map((f) => `- **${f.label}:** ${Array.isArray(answers[f.key]) ? (answers[f.key] as string[]).join(", ") : String(answers[f.key]).replace(/\n+/g, " ")}`),
   );
+  const factLines = FACT_CATEGORIES.map((cat) => {
+    const rows = c.profile.facts.filter((f) => f.category === cat);
+    if (!rows.length) return null;
+    return `### ${FACT_CATEGORY_LABEL[cat]}\n${rows.map((f) => `- [${f.basis}] ${f.content.replace(/\n+/g, " ")}${f.evidence ? ` (evidence: ${f.evidence.replace(/\n+/g, " ")})` : ""}${f.evidence_url ? ` ${f.evidence_url}` : ""} · id ${f.id}`).join("\n")}`;
+  }).filter(Boolean);
   const g = (lvl: string) => c.goals.filter((x) => x.level === lvl);
   return `# MentorOS context — ${c.today} (${c.timezone})
 
-> Generated ${c.generated_at} from MentorOS data. Self-reported skill levels and demonstrated (assessed) levels are listed separately. Prefer resources the user already owns before suggesting new ones.
+> Generated ${c.generated_at} from MentorOS data. Self-reported skill levels and demonstrated (assessed) levels are listed separately, and a skill without a result is "Not assessed", which does not mean weak. Prefer resources the user already owns before suggesting new ones.
 
 ## Profile
-${profileLines.length ? profileLines.join("\n") : "- Onboarding not completed yet."}
+${profileLines.length ? profileLines.join("\n") : "- Nothing entered yet."}
+
+## What the mentor has learned
+[stated] = the user said it. [observed] = shown by evidence.
+${factLines.length ? factLines.join("\n\n") : "- Nothing recorded yet."}
+
+## Areas to improve
+${list(c.areas_to_improve.map((a) => `[${a.basis}] ${a.title} — ${a.evidence}`))}
+
+## Evidence waiting for a mentor review
+${list(c.profile.evidence_awaiting_review.map((e) => `${skillName(e.skill_key!)}: ${e.content} ${e.evidence_url} · id ${e.id}`))}
 
 ## Goals
 ${["long_term", "annual", "quarterly", "monthly", "weekly"].map((lvl) => `### ${lvl.replace("_", "-")}\n${list(g(lvl).map((x) => `[P${x.priority}] ${x.title} — ${x.status}, ${x.progress}%${x.deadline ? `, due ${x.deadline}` : ""}${x.success_criteria ? ` · success: ${x.success_criteria}` : ""}`))}`).join("\n\n")}
@@ -109,7 +135,7 @@ ${["long_term", "annual", "quarterly", "monthly", "weekly"].map((lvl) => `### ${
 ## Skills (self-reported vs demonstrated, 0–5)
 | Skill | Self | Demonstrated | Weaknesses | Next topics |
 |---|---|---|---|---|
-${c.skills.map((s) => `| ${s.name} | ${s.self_reported ?? "–"} | ${s.demonstrated ?? "–"}${s.demonstrated_source ? ` (${s.demonstrated_source})` : ""} | ${s.weaknesses.join(", ") || "–"} | ${s.next_topics.join(", ")} |`).join("\n")}
+${c.skills.map((s) => `| ${s.name} | ${s.self_reported ?? "–"} | ${s.demonstrated ?? "Not assessed"}${s.demonstrated_source ? ` (${s.demonstrated_source})` : ""} | ${s.weaknesses.join(", ") || "–"} | ${s.next_topics.join(", ")} |`).join("\n")}
 
 ## Resources I already own
 ${list(c.resources.filter((r) => r.owned && r.status !== "dropped").map((r) => `${r.name} (${r.type}${r.provider ? `, ${r.provider}` : ""}) — ${r.status}, ${r.progress}%${r.remaining_hours != null ? `, ~${r.remaining_hours}h left` : ""}${r.related_skills.length ? ` · skills: ${r.related_skills.map(skillName).join(", ")}` : ""}`))}

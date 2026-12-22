@@ -2,16 +2,20 @@ import { describe, expect, it } from "vitest";
 import { addDays, localDate, localTime, startOfWeek, zonedToUtc } from "@/lib/time";
 import { freeIntervals, generateSchedule, reflow, type WorkItem } from "@/lib/planner/generate";
 import { parseIcs } from "@/lib/integrations/ics";
-import { parseResourcesCsv, resourcesToCsv } from "@/lib/resources/csv";
+import { looksLikeCsv, parseResourcesCsv, resourcesToCsv } from "@/lib/resources/csv";
 import { analyzeAttempts, fetchCodeforcesProblem, needsResolve, parseProblemUrl, resetCodeforcesCache } from "@/lib/trainer/problems";
 import { gradeQuiz, QUIZ_LEVEL_CAP, SKILLS, skillByKey } from "@/lib/skills/catalog";
 import { summarizeSkills } from "@/lib/skills/summary";
-import { buildRoadmap, orderedSkills } from "@/lib/skills/roadmap";
+import { buildRoadmap, focusItems, orderedSkills } from "@/lib/skills/roadmap";
 import { dueNotifications } from "@/lib/notifications/schedule";
 import { computeAlignment, streak } from "@/lib/insights";
-import { sanitizeAnswers, ONBOARDING_SECTIONS } from "@/lib/onboarding";
+import { ESSENTIAL_FIELDS, ONBOARDING_SECTIONS, sanitizeAnswers, visibleFields } from "@/lib/onboarding";
+import { improvementAreas } from "@/lib/improve";
+import { findDuplicate } from "@/lib/resources/dedupe";
+import { parseResourceList } from "@/lib/resources/parse-text";
+import { resolveSkillKey, SKILL_NAMES, skillsMentioned } from "@/lib/skills/names";
 import { applyQuery } from "@/lib/data/repo";
-import type { CodingAttempt, Goal, LearningSession, PlanBlock, Resource, SkillAssessment, Task } from "@/lib/data/types";
+import type { CodingAttempt, Goal, LearningSession, PlanBlock, ProfileFact, Resource, SkillAssessment, Task } from "@/lib/data/types";
 
 const TZ = "Asia/Amman";
 
@@ -285,5 +289,86 @@ describe("misc", () => {
     expect(applyQuery(rows, { gte: { a: 2 }, order: [{ column: "a", ascending: false }] }).map((r) => r.a)).toEqual([3, 2]);
     expect(applyQuery(rows, { eq: { b: null } })).toHaveLength(1);
     expect(applyQuery(rows, { in: { b: ["x", "y"] }, limit: 1 })).toHaveLength(1);
+  });
+});
+
+describe("conversation-first profile", () => {
+  const result = (over: Partial<SkillAssessment>): SkillAssessment =>
+    ({ id: over.assessed_at, user_id: "u", created_at: "", skill_key: "dsa", source: "quiz", level: 2, score: null, max_score: null, strengths: [], weaknesses: [], evidence_url: null, notes: null, details: {}, assessed_at: "2026-01-01", ...over }) as SkillAssessment;
+
+  it("onboarding asks only essentials and never for ratings or weaknesses", () => {
+    expect(ESSENTIAL_FIELDS.map((f) => f.key)).toEqual(["display_name", "main_goal", "weekday_hours", "day_start", "day_end"]);
+    const self = ONBOARDING_SECTIONS.find((s) => s.key === "self")!;
+    expect(visibleFields(self, {}).map((f) => f.key)).toEqual(["interests"]);
+    // Answers saved before this change stay visible instead of being dropped.
+    expect(visibleFields(self, { weaknesses: "graphs" }).map((f) => f.key)).toEqual(["weaknesses", "interests"]);
+  });
+  it("never gives an unassessed skill a level", () => {
+    const items = buildRoadmap(summarizeSkills([]), [], []);
+    expect(items.every((i) => i.level === null && i.levelBasis === "none")).toBe(true);
+    expect(items.every((i) => i.prerequisitesMet)).toBe(true); // unknown is not "missing"
+    expect(focusItems(items)).toHaveLength(3);
+    const weak = buildRoadmap(summarizeSkills([result({ skill_key: "fundamentals", level: 1 })]), [], []);
+    const dependent = weak.find((i) => i.summary.skill.prerequisites.includes("fundamentals"))!;
+    expect(dependent.prerequisitesMet).toBe(false);
+    expect(focusItems(weak)[0].summary.skill.key).toBe("fundamentals");
+  });
+  it("derives improvement areas from results, newest evidence first", () => {
+    const summaries = summarizeSkills([
+      result({ source: "quiz", weaknesses: ["Heaps", "Graphs"], assessed_at: "2026-01-01" }),
+      result({ source: "claude_mentor", strengths: ["heaps"], weaknesses: ["Recursion"], assessed_at: "2026-02-01" }),
+      result({ source: "self_report", weaknesses: ["Everything"], assessed_at: "2026-03-01" }),
+    ]);
+    const fact = { status: "active", category: "challenge", basis: "stated", content: "Staying focused", skill_key: null } as ProfileFact;
+    const areas = improvementAreas(summaries, [], [fact]);
+    expect(areas.map((a) => a.title)).toEqual(["Recursion", "Graphs", "Staying focused"]);
+    expect(areas.map((a) => a.basis)).toEqual(["observed", "observed", "stated"]);
+    expect(improvementAreas(summarizeSkills([]), [], [])).toEqual([]);
+  });
+  it("keeps the light skill list in step with the catalog", () => {
+    expect(SKILL_NAMES).toEqual(SKILLS.map((s) => ({ key: s.key, name: s.name })));
+    expect(resolveSkillKey(" System  Design ")).toBe("system_design");
+    expect(resolveSkillKey("basket weaving")).toBeNull();
+    expect(skillsMentioned("Effective Java")).toEqual(["java_oop"]);
+    expect(skillsMentioned("JavaScript: The Good Parts")).toEqual([]);
+    expect(skillsMentioned("A Tour of C++")).toEqual(["cpp"]);
+  });
+});
+
+describe("resource import", () => {
+  it("understands common CSV headers and values", () => {
+    const { valid, errors } = parseResourcesCsv("Title,Author,Link,Progress,Status,Skills,Tags\nDDIA,Martin Kleppmann,,45%,Reading,System Design; SQL,x\nCLRS,,,,Finished,,\n");
+    expect(errors).toEqual([]);
+    expect(valid[0]).toMatchObject({ name: "DDIA", provider: "Martin Kleppmann", progress: 45, status: "in_progress", related_skills: ["system_design", "databases"] });
+    expect(valid[1]).toMatchObject({ name: "CLRS", status: "completed" });
+    expect(parseResourcesCsv("name\nJust a name\n")).toMatchObject({ errors: [], valid: [{ name: "Just a name" }] });
+  });
+  it("tells CSV from a plain list", () => {
+    expect(looksLikeCsv("Title,Link\nA,https://a.com")).toBe(true);
+    expect(looksLikeCsv("Clean Code, 40%\nCLRS")).toBe(false);
+    expect(looksLikeCsv("- Clean Code\n- CLRS")).toBe(false);
+  });
+  it("turns a list into drafts without inventing anything", () => {
+    const drafts = parseResourceList([
+      "# My courses", "These are the things I own.",
+      "- [Spring Boot Masterclass](https://www.udemy.com/course/spring) - 30%",
+      "- [x] Clean Code by Robert C. Martin",
+      "2. Operating Systems: Three Easy Pieces (in progress)",
+      "* https://github.com/me/my-shell",
+      "- Clean Code by Robert C. Martin",
+    ].join("\n"));
+    expect(drafts.filter((d) => !d.likely).map((d) => d.resource.name)).toEqual(["These are the things I own."]);
+    const rows = drafts.filter((d) => d.likely).map((d) => d.resource);
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toMatchObject({ name: "Spring Boot Masterclass", type: "udemy", progress: 30, status: "in_progress", url: "https://www.udemy.com/course/spring" });
+    expect(rows[1]).toMatchObject({ name: "Clean Code", provider: "Robert C. Martin", status: "completed", progress: 100, url: null });
+    expect(rows[2]).toMatchObject({ name: "Operating Systems: Three Easy Pieces", status: "in_progress", progress: 0, related_skills: ["os"], url: null });
+    expect(rows[3]).toMatchObject({ name: "github.com/me/my-shell", type: "github" });
+  });
+  it("finds duplicates by name or link", () => {
+    const known = [{ name: "Clean Code", url: null }, { name: "Playlist", url: "https://www.youtube.com/playlist?list=1" }];
+    expect(findDuplicate(known, { name: "clean  code!" })).toBe(known[0]);
+    expect(findDuplicate(known, { name: "Other", url: "https://youtube.com/playlist?list=2" })).toBeUndefined();
+    expect(findDuplicate(known, { name: "Same", url: "https://youtube.com/playlist?list=1" })).toBe(known[1]);
   });
 });

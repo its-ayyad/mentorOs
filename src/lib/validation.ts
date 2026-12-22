@@ -20,6 +20,8 @@ export const optUrl = z.preprocess(
   (v) => (typeof v === "string" && v.trim() === "" ? null : typeof v === "string" ? v.trim() : v),
   z.string().url().refine((u) => /^https?:\/\//i.test(u), "Must be an http(s) URL").max(2000).nullable().default(null),
 );
+export const reqUrl = z.string().trim().min(1, "Add a link").url("Enter a full link, starting with https://")
+  .refine((u) => /^https?:\/\//i.test(u), "Must be an http(s) URL").max(2000);
 /** Comma/newline separated list or repeated form fields → trimmed string array. */
 export const list = z.preprocess((v) => {
   const arr = Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,\n]/) : [];

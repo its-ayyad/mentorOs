@@ -63,23 +63,21 @@ export function ProblemsChart({ data }: { data: { label: string; independent: nu
   );
 }
 
-export function SkillsChart({ data }: { data: { name: string; self: number | null; demonstrated: number | null }[] }) {
+export function SkillsChart({ data }: { data: { name: string; demonstrated: number | null }[] }) {
   return (
     <>
-      <div style={{ height: Math.max(160, data.length * 34) }} role="img" aria-label="Self-reported versus demonstrated skill levels">
+      <div style={{ height: Math.max(160, data.length * 34) }} role="img" aria-label="Demonstrated skill levels from 0 to 5">
         <ResponsiveContainer>
           <BarChart data={data} layout="vertical" margin={{ top: 4, right: 12, left: 8, bottom: 0 }} barGap={2}>
             <CartesianGrid horizontal={false} stroke="var(--line)" />
             <XAxis type="number" domain={[0, 5]} ticks={[0, 1, 2, 3, 4, 5]} {...axis} />
             <YAxis type="category" dataKey="name" width={150} {...axis} />
             <Tooltip {...tooltipStyle} />
-            <Legend wrapperStyle={{ fontSize: 12, color: "var(--fg)" }} iconType="circle" />
-            <Bar dataKey="self" name="Self-reported" fill="var(--series-2)" radius={[0, 4, 4, 0]} maxBarSize={10} />
             <Bar dataKey="demonstrated" name="Demonstrated" fill="var(--series-1)" radius={[0, 4, 4, 0]} maxBarSize={10} />
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <TableView head={["Skill", "Self", "Demonstrated"]} rows={data.map((d) => [d.name, d.self ?? "—", d.demonstrated ?? "—"])} />
+      <TableView head={["Skill", "Demonstrated"]} rows={data.map((d) => [d.name, d.demonstrated ?? "—"])} />
     </>
   );
 }

@@ -6,8 +6,10 @@ import type { Scope } from "../tokens";
 import { buildAssistantContext, contextToMarkdown } from "../context";
 import { loadProfile } from "../auth";
 import { summarizeSkills } from "../skills/summary";
-import { SKILL_KEYS, skillByKey } from "../skills/catalog";
+import { LEVELS, SKILL_KEYS, skillByKey } from "../skills/catalog";
 import { addDays, formatClock, localDate, zonedToUtc } from "../time";
+import { MENTOR_INSTRUCTIONS } from "../mentor";
+import { registerConversationTools } from "./conversation-tools";
 import { BLOCK_CATEGORIES, GOAL_LEVELS, GOAL_STATUSES, SESSION_KINDS, TASK_CATEGORIES, TASK_STATUSES } from "../validation";
 
 const json = (data: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] });
@@ -22,7 +24,7 @@ const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
  * Google Calendar.
  */
 export function createMentorMcpServer(repo: Repo, scopes: Scope[]): McpServer {
-  const server = new McpServer({ name: "mentoros", version: "1.0.0" });
+  const server = new McpServer({ name: "mentoros", version: "1.1.0" }, { instructions: MENTOR_INSTRUCTIONS });
   const has = (s: Scope) => scopes.includes(s);
   const guard = <A,>(scope: Scope, fn: (args: A) => Promise<ReturnType<typeof json>>) => async (args: A) => {
     if (!has(scope)) return fail(`This token lacks the "${scope}" scope. Create a token with it in MentorOS → Settings → Claude connector.`);
@@ -35,7 +37,7 @@ export function createMentorMcpServer(repo: Repo, scopes: Scope[]): McpServer {
   const tz = async () => (await loadProfile(repo)).timezone;
 
   server.registerTool("get_assistant_context", {
-    description: "Full MentorOS context summary: profile, goals, owned resources, skills (self-reported vs demonstrated), coding weaknesses, today's plan, open tasks and last-7-day progress. Call this first.",
+    description: "Full MentorOS context summary: profile and what you learned about the user, goals, owned resources, skills (self-reported vs demonstrated; no result = Not assessed), areas to improve, today's plan, open tasks and last-7-day progress. Call this first.",
     inputSchema: { format: z.enum(["markdown", "json"]).default("markdown") },
   }, guard("read", async ({ format }: { format: "markdown" | "json" }) => {
     const ctx = await buildAssistantContext(repo);
@@ -43,11 +45,12 @@ export function createMentorMcpServer(repo: Repo, scopes: Scope[]): McpServer {
   }));
 
   server.registerTool("get_profile", {
-    description: "The user's onboarding answers: background, ambitions, priorities, available hours, learning preferences and constraints.",
+    description: "What MentorOS knows about the user: profile answers plus facts recorded over time, each marked stated (self-reported) or observed (with evidence).",
     inputSchema: {},
   }, guard("read", async () => {
     const p = await loadProfile(repo);
-    return json({ display_name: p.display_name, timezone: p.timezone, onboarding_completed: p.onboarding_completed, answers: p.answers });
+    const facts = await repo.list("profile_facts", { eq: { status: "active" }, order: [{ column: "created_at" }] });
+    return json({ display_name: p.display_name, timezone: p.timezone, onboarding_completed: p.onboarding_completed, answers: p.answers, facts });
   }));
 
   server.registerTool("list_goals", {
@@ -76,7 +79,7 @@ export function createMentorMcpServer(repo: Repo, scopes: Scope[]): McpServer {
     const rows = await repo.list("skill_assessments", { order: [{ column: "assessed_at" }] });
     const summary = summarizeSkills(rows).filter((s) => !skill || s.skill.key === skill);
     return json(summary.map((s) => ({
-      key: s.skill.key, name: s.skill.name, self_reported: s.selfReported, demonstrated: s.demonstrated,
+      key: s.skill.key, name: s.skill.name, status: s.demonstrated == null ? "Not assessed" : "Assessed", self_reported: s.selfReported, demonstrated: s.demonstrated,
       demonstrated_source: s.demonstratedSource, strengths: s.strengths, weaknesses: s.weaknesses,
       next_topics: s.nextTopics, history: s.history.map((h) => ({ source: h.source, level: h.level, score: h.score, max_score: h.max_score, assessed_at: h.assessed_at })),
     })));
@@ -201,20 +204,34 @@ export function createMentorMcpServer(repo: Repo, scopes: Scope[]): McpServer {
   }));
 
   server.registerTool("record_mentor_assessment", {
-    description: "Record the outcome of a skill assessment you conducted (e.g. an interview-style quiz). Stored with source = claude_mentor, separate from self-reports.",
+    description: `Record the result of a skill test you actually carried out, or of real work you reviewed. Never use it for what the user says about themselves. notes must say what was tested and how it went. Levels: ${LEVELS.map((l) => `${l.value} ${l.label}: ${l.description}`).join(" ")} Above 3 needs practical work. Stored with source = claude_mentor, separate from self-reports.`,
     inputSchema: {
       skill_key: z.enum(SKILL_KEYS as [string, ...string[]]), level: z.number().min(0).max(5),
       strengths: z.array(z.string().max(200)).max(20).default([]), weaknesses: z.array(z.string().max(200)).max(20).default([]),
-      notes: z.string().max(5000).optional(),
+      notes: z.string().max(5000).optional().describe("What was tested and how it went"),
+      method: z.enum(["interview", "coding_task", "project_review"]).optional(),
+      score: z.number().int().min(0).max(1000).optional().describe("Correct answers, if you counted them"),
+      max_score: z.number().int().min(1).max(1000).optional(),
+      evidence_url: z.string().url().max(2000).refine((u) => /^https?:\/\//i.test(u), "Must be an http(s) URL").optional(),
+      evidence_id: z.string().uuid().optional().describe("The project evidence you reviewed (from evidence_awaiting_review)"),
     },
-  }, guard("assessments:write", async (a: { skill_key: string; level: number; strengths: string[]; weaknesses: string[]; notes?: string }) => {
+  }, guard("assessments:write", async (a: { skill_key: string; level: number; strengths: string[]; weaknesses: string[]; notes?: string; method?: string; score?: number; max_score?: number; evidence_url?: string; evidence_id?: string }) => {
     if (!skillByKey(a.skill_key)) return fail("Unknown skill");
+    if (!a.notes?.trim()) return fail("Add notes saying what you tested and how it went. MentorOS doesn't store levels without a basis.");
+    if ((a.score == null) !== (a.max_score == null) || (a.score != null && a.score > a.max_score!)) return fail("score and max_score go together, and score cannot exceed max_score");
+    const evidence = a.evidence_id ? await repo.get("profile_facts", a.evidence_id) : null;
+    if (a.evidence_id && !evidence) return fail("evidence_id not found");
+    if (evidence && evidence.skill_key !== a.skill_key) return fail("That evidence was submitted for a different skill");
     const row = await repo.insert("skill_assessments", {
       skill_key: a.skill_key, source: "claude_mentor", level: Math.round(a.level * 10) / 10,
-      strengths: a.strengths, weaknesses: a.weaknesses, notes: a.notes ?? null,
+      strengths: a.strengths, weaknesses: a.weaknesses, notes: a.notes, score: a.score ?? null, max_score: a.max_score ?? null,
+      evidence_url: a.evidence_url ?? evidence?.evidence_url ?? null, details: a.method ? { method: a.method } : {},
     });
+    if (evidence) await repo.update("profile_facts", evidence.id, { reviewed_at: new Date().toISOString() });
     return json({ recorded: row });
   }));
+
+  registerConversationTools(server, repo, { guard, json, fail });
 
   return server;
 }

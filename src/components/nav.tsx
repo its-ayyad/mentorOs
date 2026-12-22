@@ -5,12 +5,16 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { cx } from "./ui";
 
-export const NAV = [
+const MAIN = [
   { href: "/", label: "Dashboard", icon: "◧" },
+  { href: "/mentor", label: "Talk to your mentor", icon: "◉" },
   { href: "/planner", label: "Daily Planner", icon: "◷" },
+];
+// Supporting views: records and detail behind the conversation. Nothing here is a required step.
+const RECORDS = [
   { href: "/goals", label: "Goals", icon: "◎" },
   { href: "/resources", label: "Resource Library", icon: "▤" },
-  { href: "/skills", label: "Skill Assessment", icon: "◈" },
+  { href: "/skills", label: "Skill Assessments", icon: "◈" },
   { href: "/trainer", label: "Coding Trainer", icon: "⌘" },
   { href: "/roadmap", label: "Engineering Roadmap", icon: "⇢" },
   { href: "/log", label: "Activity Log", icon: "✎" },
@@ -19,6 +23,7 @@ export const NAV = [
   { href: "/profile", label: "My Profile", icon: "☺" },
   { href: "/settings", label: "Settings & Integrations", icon: "⚙" },
 ];
+const NAV = [...MAIN, ...RECORDS];
 
 function isActive(path: string, href: string) {
   return href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
@@ -26,23 +31,26 @@ function isActive(path: string, href: string) {
 
 function Links({ onNavigate }: { onNavigate?: () => void }) {
   const path = usePathname();
+  const link = (n: (typeof NAV)[number]) => (
+    <Link
+      key={n.href}
+      href={n.href}
+      onClick={onNavigate}
+      aria-current={isActive(path, n.href) ? "page" : undefined}
+      className={cx(
+        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition",
+        isActive(path, n.href) ? "bg-accent-soft font-medium text-accent" : "text-muted hover:bg-soft hover:text-fg",
+      )}
+    >
+      <span aria-hidden className="w-4 text-center">{n.icon}</span>
+      {n.label}
+    </Link>
+  );
   return (
     <nav aria-label="Main" className="flex flex-col gap-0.5">
-      {NAV.map((n) => (
-        <Link
-          key={n.href}
-          href={n.href}
-          onClick={onNavigate}
-          aria-current={isActive(path, n.href) ? "page" : undefined}
-          className={cx(
-            "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition",
-            isActive(path, n.href) ? "bg-accent-soft font-medium text-accent" : "text-muted hover:bg-soft hover:text-fg",
-          )}
-        >
-          <span aria-hidden className="w-4 text-center">{n.icon}</span>
-          {n.label}
-        </Link>
-      ))}
+      {MAIN.map(link)}
+      <div className="mt-4 px-3 pb-1 text-xs font-medium text-muted">Records & details</div>
+      {RECORDS.map(link)}
     </nav>
   );
 }

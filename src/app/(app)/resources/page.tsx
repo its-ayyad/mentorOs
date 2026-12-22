@@ -6,7 +6,10 @@ import { CSV_COLUMNS } from "@/lib/resources/csv";
 import { ActionButton, ActionForm, SubmitButton } from "@/components/forms";
 import { ResourceFields, TYPE_LABEL } from "@/components/resource-form";
 import { Badge, btn, Card, Empty, Field, human, inputCls, PageHeader, ProgressBar, Stat, statusTone } from "@/components/ui";
-import { deleteResource, importCsv, saveResource } from "./actions";
+import { mentorPrompt } from "@/lib/mentor";
+import { CopyButton } from "@/components/copy-button";
+import { deleteResource, quickAdd, saveResource } from "./actions";
+import { Importer } from "./importer";
 
 export const metadata = { title: "Resource Library" };
 
@@ -59,7 +62,7 @@ export default async function ResourcesPage(props: PageProps<"/resources">) {
             </form>
           </Card>
           {rows.length === 0 ? (
-            <Empty>{all.length ? "No resources match these filters." : "Your library is empty. Add the courses, books and docs you already have, or import a CSV."}</Empty>
+            <Empty>{all.length ? "No resources match these filters." : "Your library is empty. Tell your mentor what you own, or add it here by link, list or file."}</Empty>
           ) : (
             <div className="space-y-2">
               {rows.map((r) => (
@@ -97,22 +100,31 @@ export default async function ResourcesPage(props: PageProps<"/resources">) {
           )}
         </div>
         <div className="space-y-4">
-          <Card title="Add resource">
-            <ActionForm action={saveResource} resetOnSuccess>
-              <ResourceFields />
-              <div className="mt-3"><SubmitButton>Add resource</SubmitButton></div>
+          <Card title="Add a resource">
+            <ActionForm action={quickAdd} resetOnSuccess className="space-y-2">
+              <Field label="Name or link"><input name="line" required maxLength={2000} className={inputCls} /></Field>
+              <SubmitButton>Add</SubmitButton>
             </ActionForm>
+            <details className="mt-3 border-t border-line pt-3">
+              <summary className="text-sm text-accent">Add with all details</summary>
+              <ActionForm action={saveResource} resetOnSuccess className="mt-3">
+                <ResourceFields />
+                <div className="mt-3"><SubmitButton variant="secondary">Add resource</SubmitButton></div>
+              </ActionForm>
+            </details>
           </Card>
-          <Card title="Import CSV">
-            <p className="mb-2 text-xs text-muted">
-              Header row with any of: <code className="break-words">{CSV_COLUMNS.join(", ")}</code>. Only <code>name</code> is required.
-              Separate related skills with semicolons using skill keys (e.g. <code>dsa; cpp</code>).
-            </p>
-            <ActionForm action={importCsv} resetOnSuccess className="space-y-2">
-              <Field label="CSV file"><input type="file" name="file" accept=".csv,text/csv" className="text-sm" /></Field>
-              <Field label="…or paste CSV"><textarea name="csv" rows={4} className={`${inputCls} font-mono text-xs`} /></Field>
-              <SubmitButton variant="secondary">Import</SubmitButton>
-            </ActionForm>
+          <Card title="Tell your mentor">
+            <p className="mb-3 text-sm text-muted">List what you own in Claude Duet and it adds everything here. It can update your progress the same way.</p>
+            <CopyButton text={mentorPrompt("resources").text} label="Copy a message to start" />
+          </Card>
+          <Card title="Import a file or list">
+            <Importer known={all.map((r) => ({ name: r.name, url: r.url }))} />
+            <details className="mt-3 border-t border-line pt-3 text-sm">
+              <summary className="text-accent">CSV columns</summary>
+              <p className="mt-2 text-xs text-muted">
+                Only a <code>name</code> (or <code>title</code>) column is needed. Also read: <code className="break-words">{CSV_COLUMNS.slice(1).join(", ")}</code>. Separate several skills with semicolons.
+              </p>
+            </details>
           </Card>
         </div>
       </div>

@@ -8,6 +8,10 @@ export type BlockCategory = "study" | "practice" | "career" | "university" | "br
 export type ResourceType = "udemy" | "book" | "youtube" | "documentation" | "pdf" | "github" | "project" | "online" | "other";
 export type ResourceStatus = "not_started" | "in_progress" | "completed" | "paused" | "dropped";
 export type AssessmentSource = "self_report" | "quiz" | "practical" | "claude_mentor";
+export type FactCategory =
+  | "background" | "experience" | "skill" | "project" | "ambition" | "priority" | "commitment" | "interest"
+  | "preference" | "constraint" | "strength" | "challenge" | "other";
+export type FactSource = "conversation" | "assessment" | "project" | "practice" | "app";
 export type ProblemSource =
   | "codeforces" | "leetcode" | "atcoder" | "cses" | "hackerrank" | "kattis" | "spoj" | "custom" | "other";
 
@@ -113,6 +117,20 @@ export interface SkillAssessment extends Owned {
   notes: string | null;
   details: Record<string, unknown>;
   assessed_at: string;
+}
+
+/** One thing known about the user. "stated" is self-reported; "observed" carries evidence. */
+export interface ProfileFact extends Owned {
+  category: FactCategory;
+  content: string;
+  basis: "stated" | "observed";
+  source: FactSource;
+  skill_key: string | null;
+  evidence: string | null;
+  evidence_url: string | null;
+  status: "active" | "archived";
+  reviewed_at: string | null;
+  updated_at: string;
 }
 
 export interface CodingAttempt extends Owned {
@@ -269,6 +287,7 @@ export interface Tables {
   resources: Resource;
   tasks: Task;
   skill_assessments: SkillAssessment;
+  profile_facts: ProfileFact;
   coding_attempts: CodingAttempt;
   calendar_events: CalendarEvent;
   checkins: Checkin;
@@ -284,7 +303,7 @@ export interface Tables {
 
 export type TableName = keyof Tables;
 export const TABLE_NAMES: TableName[] = [
-  "profiles", "goals", "goal_progress", "resources", "tasks", "skill_assessments", "coding_attempts",
+  "profiles", "goals", "goal_progress", "resources", "tasks", "skill_assessments", "profile_facts", "coding_attempts",
   "calendar_events", "checkins", "plan_blocks", "schedule_proposals", "learning_sessions", "activity_logs",
   "reviews", "push_subscriptions", "notification_log", "api_tokens",
 ];

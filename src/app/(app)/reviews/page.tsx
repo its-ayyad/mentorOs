@@ -5,7 +5,7 @@ import { formatMinutes } from "@/lib/insights";
 import { ActionButton, ActionForm, SubmitButton } from "@/components/forms";
 import { Badge, Card, cx, Empty, Field, inputCls, PageHeader, Stat } from "@/components/ui";
 import { deleteReview, saveReview } from "./actions";
-import { periodStats, type Period } from "./stats";
+import { periodStats, type Period } from "@/lib/reviews";
 import { plural } from "@/lib/text";
 
 export const metadata = { title: "Daily Reviews" };

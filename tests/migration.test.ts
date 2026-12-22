@@ -55,7 +55,7 @@ describe("database migration", () => {
       `select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
        where n.nspname = 'public' and c.relkind = 'r'`,
     );
-    expect(res.rows.length).toBeGreaterThanOrEqual(17);
+    expect(res.rows.length).toBeGreaterThanOrEqual(18);
     for (const row of res.rows) expect(row.relrowsecurity, row.relname).toBe(true);
   });
 
@@ -106,6 +106,18 @@ describe("database migration", () => {
       expect(child.rows[0].parent_id).toBeNull();
       expect(child.rows[0].user_id).toBe(ALICE);
     });
+  });
+
+  it("isolates profile facts and requires evidence for observed ones", async () => {
+    await asUser(ALICE, () => db.query(`insert into public.profile_facts (category, content) values ('background', 'Alice fact')`));
+    const bobSees = await asUser(BOB, () => db.query("select * from public.profile_facts"));
+    expect(bobSees.rows).toEqual([]);
+    await expect(
+      asUser(BOB, () => db.query(`insert into public.profile_facts (user_id, category, content) values ('${ALICE}', 'other', 'sneaky')`)),
+    ).rejects.toThrow(/row-level security/);
+    await expect(
+      asUser(ALICE, () => db.query(`insert into public.profile_facts (category, content, basis) values ('strength', 'claim', 'observed')`)),
+    ).rejects.toThrow(/observed_needs_evidence/);
   });
 
   it("deleting an auth user cascades all their data", async () => {

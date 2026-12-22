@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { btn } from "@/components/ui";
+import { btn } from "./ui";
 
 export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);

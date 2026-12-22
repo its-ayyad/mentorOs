@@ -42,8 +42,8 @@ export default async function AnalyticsPage() {
     weeks.push({ label: ws.slice(5), independent, assisted: inWeek.length - independent });
   }
   const skills = summarizeSkills(assessments)
-    .filter((s) => s.selfReported != null || s.demonstrated != null)
-    .map((s) => ({ name: s.skill.name, self: s.selfReported, demonstrated: s.demonstrated }));
+    .filter((s) => s.demonstrated != null)
+    .map((s) => ({ name: s.skill.name, demonstrated: s.demonstrated }));
   const work = blocks.filter((b) => b.category !== "break" && b.date <= today);
   const activeGoals = goals.filter((g) => !["completed", "abandoned"].includes(g.status));
 
@@ -59,7 +59,7 @@ export default async function AnalyticsPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Study minutes per day">{total30 ? <StudyChart data={byDay.map((d) => ({ label: d.date.slice(5), minutes: d.minutes }))} /> : <Empty action={{ href: "/log", label: "Log a session" }}>No sessions in the last 30 days.</Empty>}</Card>
         <Card title="Coding problems per week">{attempts.length ? <ProblemsChart data={weeks} /> : <Empty action={{ href: "/trainer", label: "Log an attempt" }}>No coding attempts yet.</Empty>}</Card>
-        <Card title="Skills: self-reported vs demonstrated">{skills.length ? <SkillsChart data={skills} /> : <Empty action={{ href: "/skills", label: "Assess a skill" }}>No skill assessments yet.</Empty>}</Card>
+        <Card title="Demonstrated skill levels">{skills.length ? <SkillsChart data={skills} /> : <Empty action={{ href: "/skills", label: "See skill assessments" }}>No test results yet.</Empty>}</Card>
         <div className="space-y-4">
           <AlignmentCard a={alignment} />
           <Card title="Active goals">

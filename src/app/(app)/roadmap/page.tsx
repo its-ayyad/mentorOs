@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { requireContext } from "@/lib/auth";
 import { summarizeSkills } from "@/lib/skills/summary";
-import { buildRoadmap } from "@/lib/skills/roadmap";
-import { skillName } from "@/lib/skills/catalog";
+import { buildRoadmap, focusItems, type RoadmapItem } from "@/lib/skills/roadmap";
+import { levelLabel, skillName } from "@/lib/skills/catalog";
 import { Badge, Card, PageHeader, ProgressBar } from "@/components/ui";
 
 export const metadata = { title: "Engineering Roadmap" };
+
+const levelText = (i: RoadmapItem) =>
+  i.levelBasis === "none" ? "Not assessed" : i.levelBasis === "self-reported" ? `Not assessed; you said ${levelLabel(i.level)}` : `Level ${levelLabel(i.level)}`;
 
 export default async function RoadmapPage() {
   const { repo } = await requireContext();
@@ -15,8 +18,8 @@ export default async function RoadmapPage() {
     repo.list("resources"),
   ]);
   const items = buildRoadmap(summarizeSkills(assessments), goals, resources);
-  const focus = [...items].filter((i) => i.prerequisitesMet && i.level < 5).sort((a, b) => b.focusScore - a.focusScore).slice(0, 3);
-  const assessedCount = items.filter((i) => i.levelBasis !== "none").length;
+  const focus = focusItems(items);
+  const assessedCount = items.filter((i) => i.levelBasis === "demonstrated").length;
 
   return (
     <>
@@ -26,7 +29,7 @@ export default async function RoadmapPage() {
       />
       {assessedCount === 0 && (
         <Card className="mb-4 border-warn/40">
-          <p className="text-sm">No skills assessed yet, so every level reads as 0. <Link href="/skills" className="text-accent hover:underline">Self-assess or take a quiz</Link> to personalise this roadmap.</p>
+          <p className="text-sm">Nothing is assessed yet, so the order below follows your goals and the usual prerequisites. <Link href="/skills" className="text-accent hover:underline">Get a skill tested</Link> to make it yours.</p>
         </Card>
       )}
       <Card title="Focus next" className="mb-4">
@@ -35,7 +38,7 @@ export default async function RoadmapPage() {
             <Link key={i.summary.skill.key} href={`/skills/${i.summary.skill.key}`} className="rounded-lg border border-line p-3 hover:border-accent">
               <div className="font-medium">{i.summary.skill.name}</div>
               <div className="mt-1 text-xs text-muted">
-                Level {i.level} ({i.levelBasis}){i.goalPriority != null && ` · needed by a P${i.goalPriority} goal`}
+                {levelText(i)}{i.goalPriority != null && ` · needed by a P${i.goalPriority} goal`}
               </div>
               <div className="mt-2 text-sm">Next: {i.summary.nextTopics.slice(0, 2).join(", ")}</div>
               <div className="mt-2 text-xs">
@@ -52,13 +55,13 @@ export default async function RoadmapPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="grid h-6 w-6 place-items-center rounded-full bg-soft text-xs tabular-nums">{idx + 1}</span>
                 <Link href={`/skills/${i.summary.skill.key}`} className="font-semibold hover:text-accent">{i.summary.skill.name}</Link>
-                <Badge tone={i.levelBasis === "demonstrated" ? "ok" : i.levelBasis === "self-reported" ? "accent" : "neutral"}>
-                  {i.levelBasis === "none" ? "not assessed" : `level ${i.level} · ${i.levelBasis}`}
+                <Badge tone={i.levelBasis === "demonstrated" ? "ok" : "neutral"}>
+                  {levelText(i)}
                 </Badge>
                 {i.goalPriority != null && <Badge tone="warn">P{i.goalPriority} goal</Badge>}
-                {!i.prerequisitesMet && <Badge tone="bad">prerequisites first: {i.summary.skill.prerequisites.map(skillName).join(", ")}</Badge>}
+                {!i.prerequisitesMet && <Badge tone="bad">Prerequisites first: {i.summary.skill.prerequisites.map(skillName).join(", ")}</Badge>}
               </div>
-              <div className="mt-2"><ProgressBar value={(i.level / 5) * 100} label={`${i.summary.skill.name} level`} /></div>
+              {i.summary.demonstrated != null && <div className="mt-2"><ProgressBar value={(i.summary.demonstrated / 5) * 100} label={`${i.summary.skill.name} level`} /></div>}
               <div className="mt-3 grid gap-3 text-sm md:grid-cols-3">
                 <div><div className="text-xs font-medium text-muted">Next topics</div><ul className="list-inside list-disc">{i.summary.nextTopics.map((t) => <li key={t}>{t}</li>)}</ul></div>
                 <div>

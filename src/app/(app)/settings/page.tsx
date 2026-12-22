@@ -11,7 +11,7 @@ import { Badge, btn, Card, Field, inputCls, PageHeader } from "@/components/ui";
 import { deleteAccount, deleteAllData, deletePushSubscription, revokeApiToken, saveNotificationPrefs, savePlannerPrefs } from "./actions";
 import { PushManager } from "./push-manager";
 import { TokenForm } from "./token-form";
-import { CopyButton } from "./copy-button";
+import { CopyButton } from "@/components/copy-button";
 
 export const metadata = { title: "Settings & Integrations" };
 
@@ -111,7 +111,7 @@ export default async function SettingsPage() {
             <div className="space-y-3 text-sm">
               <p>
                 MentorOS exposes a remote MCP server that Claude (including Claude Duet, via a custom connector) can call with narrowly scoped tools.
-                It cannot delete data, send email or change Google Calendar; schedule changes arrive as proposals you approve in the planner.
+                It cannot delete data, send email or change Google Calendar. Schedule changes arrive as proposals you approve in the planner.
               </p>
               <div>
                 <div className="text-xs font-medium text-muted">Server URL</div>
@@ -119,7 +119,7 @@ export default async function SettingsPage() {
                 {mcpUrl.startsWith("http://") && <p className="mt-1 text-xs text-warn">Claude&apos;s cloud connectors need a public HTTPS URL: use your Vercel deployment&apos;s URL.</p>}
               </div>
               <ol className="list-inside list-decimal space-y-1 text-muted">
-                <li>Create a token on the right with only the scopes you want.</li>
+                <li>Create a token on the right with the scopes you want. For a full conversation with your mentor, tick them all.</li>
                 <li>In Claude: Settings → Connectors → Add custom connector. Enter the server URL.</li>
                 <li>Under request headers add <code>Authorization</code> = <code>Bearer mos_…</code>.</li>
                 <li>Ask Claude: “Use MentorOS get_assistant_context, then plan my day.”</li>
